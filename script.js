@@ -1,0 +1,451 @@
+(() => {
+  const root = document.documentElement;
+  const $ = (selector, scope = document) => scope.querySelector(selector);
+  const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Theme: follow the system on first visit, then allow manual switching.
+  const savedTheme = localStorage.getItem('dicky-theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    root.dataset.theme = savedTheme;
+  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    root.dataset.theme = 'dark';
+  }
+
+  $('#themeToggle')?.addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    localStorage.setItem('dicky-theme', next);
+  });
+
+  // Mobile navigation.
+  const menuButton = $('#menuToggle');
+  const nav = $('#navLinks');
+  const closeMenu = () => {
+    nav?.classList.remove('open');
+    menuButton?.setAttribute('aria-expanded', 'false');
+    menuButton?.setAttribute('aria-label', 'Buka menu');
+  };
+  menuButton?.addEventListener('click', () => {
+    const open = nav.classList.toggle('open');
+    menuButton.setAttribute('aria-expanded', String(open));
+    menuButton.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu');
+  });
+  $$('#navLinks a').forEach(link => link.addEventListener('click', closeMenu));
+  document.addEventListener('click', event => {
+    if (nav?.classList.contains('open') && !event.target.closest('.nav-wrap')) closeMenu();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeMenu();
+  });
+
+  // Reading progress.
+  const progress = $('#progress');
+  const header = $('#siteHeader');
+  let ticking = false;
+  const updateProgress = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const amount = max > 0 ? window.scrollY / max : 0;
+    if (window.scrollY > 24) header?.classList.add('is-scrolled');
+    else if (window.scrollY < 8) header?.classList.remove('is-scrolled');
+    progress.style.transform = `scaleX(${Math.min(1, Math.max(0, amount))})`;
+    ticking = false;
+  };
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      window.requestAnimationFrame(updateProgress);
+      ticking = true;
+    }
+  }, { passive: true });
+  updateProgress();
+
+  // Typewriter role label.
+  const role = $('#roleText');
+  if (role && !reduceMotion) {
+    const roles = ['Web Developer', 'Laravel Developer', 'PHP & MySQL', 'Data & Digital Tools'];
+    let roleIndex = 0, charIndex = roles[0].length, deleting = true;
+    const type = () => {
+      const word = roles[roleIndex];
+      charIndex += deleting ? -1 : 1;
+      role.textContent = word.slice(0, charIndex);
+      let delay = deleting ? 38 : 75;
+      if (!deleting && charIndex === word.length) { deleting = true; delay = 1500; }
+      else if (deleting && charIndex === 0) {
+        deleting = false;
+        roleIndex = (roleIndex + 1) % roles.length;
+        delay = 350;
+      }
+      window.setTimeout(type, delay);
+    };
+    window.setTimeout(type, 1700);
+  }
+
+  // Experience timeline as a 3D book (desktop). The original timeline stays as the mobile / no-JS fallback.
+  const timeline = $('.timeline');
+  const timelineItems = timeline ? $$('.timeline-item', timeline) : [];
+  const experience = $('#pengalaman');
+  if (timelineItems.length && experience) {
+    const esc = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const pad = value => String(value).padStart(2, '0');
+
+    // 1) Read the content from the existing timeline markup.
+    const entries = timelineItems.map(item => {
+      const dateEl = $('.timeline-date', item).cloneNode(true);
+      const isCurrent = Boolean($('.current-tag', dateEl));
+      $('.current-tag', dateEl)?.remove();
+      const heading = $('h3', item);
+      const title = [...heading.childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join('').trim();
+      const companyEl = $('h4', item);
+      const years = [...new Set(dateEl.textContent.match(/\d{4}/g) || [])];
+      return {
+        count: $('.timeline-count', item).textContent.trim(),
+        date: dateEl.textContent.replace(/\s+/g, ' ').trim(),
+        isCurrent,
+        title,
+        subtitle: $('small', heading)?.textContent.trim() || '',
+        companyHtml: companyEl.innerHTML,
+        company: companyEl.textContent.split('·')[0].trim(),
+        points: $$('li', item).length ? $$('li', item).map(li => li.textContent.trim()) : [$('p', item).textContent.trim()],
+        years,
+        span: years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : (years[0] || '')
+      };
+    });
+    const total = entries.length;
+    const allYears = entries.flatMap(entry => entry.years.map(Number));
+    const yearRange = allYears.length ? `${Math.min(...allYears)} — ${Math.max(...allYears)}` : '';
+    const preface = $('.experience-section .section-heading > p')?.textContent.trim() || '';
+
+    // 2) Describe every page. Two pages (front + back) make one leaf.
+    const faces = [];
+    faces.push({ cls: 'face-cover', html: () => `
+      <div class="cover-inner">
+        <span class="cover-kicker">JURNAL KERJA · ${esc(yearRange)}</span>
+        <span class="cover-mark" aria-hidden="true">✳</span>
+        <h3>Jejak<br><em>langkah.</em></h3>
+        <p>Perjalanan pengalaman kerja, dari magang hingga hari ini.</p>
+        <span class="cover-name">DICKY OKTAMIYUZA</span>
+        <span class="cover-hint">BUKA BUKU ↗</span>
+      </div>` });
+
+    faces.push({ cls: 'face-toc', html: no => `
+      <div class="pg">
+        <span class="pg-kicker">DAFTAR ISI</span>
+        <h3 class="pg-title">Isi <em>buku.</em></h3>
+        <ol class="toc">
+          ${entries.map((entry, i) => `<li><button type="button" data-go="${i + 2}"><span class="toc-n">${esc(entry.count)}</span><span class="toc-t">${esc(entry.title)}<small>${esc(entry.company)}</small></span><span class="toc-y">${esc(entry.span)}</span></button></li>`).join('')}
+        </ol>
+        <span class="pg-grow"></span>
+        <span class="folio">${pad(no)}</span>
+      </div>` });
+
+    faces.push({ cls: 'face-preface', html: no => `
+      <div class="pg">
+        <span class="pg-kicker">PRAKATA</span>
+        <h3 class="pg-title">Sebelum <em>membaca.</em></h3>
+        <p class="pg-lead">${esc(preface)}</p>
+        <div class="pg-stats">
+          <div><b>${pad(total)}</b><span>Peran</span></div>
+          <div><b>${esc(yearRange)}</b><span>Rentang</span></div>
+        </div>
+        <span class="pg-grow"></span>
+        <p class="pg-hint">Klik halaman, tekan tombol, atau gunakan tombol panah ← → untuk membalik lembaran.</p>
+        <span class="folio">${pad(no)}</span>
+      </div>` });
+
+    entries.forEach((entry, index) => {
+      faces.push({ cls: 'face-meta', html: no => `
+        <div class="pg">
+          ${entry.isCurrent ? '<span class="ribbon" aria-hidden="true"></span>' : ''}
+          <span class="pg-kicker">BAB 02 · ${esc(entry.count)} / ${pad(total)}</span>
+          <span class="pg-grow"></span>
+          <div class="big-no" aria-hidden="true">${esc(entry.count)}</div>
+          <div class="meta-date">${esc(entry.date)}</div>
+          ${entry.isCurrent ? '<span class="current-tag">BERLANGSUNG</span>' : ''}
+          <div class="meta-steps" aria-hidden="true">${entries.map((_, i) => `<i${i === index ? ' class="on"' : ''}></i>`).join('')}</div>
+          <span class="folio">${pad(no)}</span>
+        </div>` });
+      faces.push({ cls: 'face-entry', html: no => `
+        <div class="pg">
+          <span class="pg-kicker">PERAN</span>
+          <h3 class="entry-title">${esc(entry.title)}${entry.subtitle ? ` <small>${esc(entry.subtitle)}</small>` : ''}</h3>
+          <h4 class="entry-co">${entry.companyHtml}</h4>
+          <div class="ruled">${entry.points.length > 1 ? `<ul>${entry.points.map(point => `<li>${esc(point)}</li>`).join('')}</ul>` : `<p>${esc(entry.points[0])}</p>`}</div>
+          <span class="folio">${pad(no)}</span>
+        </div>` });
+    });
+
+    // 3) Build the book.
+    const leafCount = Math.ceil(faces.length / 2);
+    const maxSpread = leafCount - 1;
+    const labels = ['Sampul', 'Daftar isi & prakata', ...entries.map(entry => `${entry.count} / ${pad(total)} — ${entry.title}`)];
+    const faceHtml = (face, side, index) => face
+      ? `<div class="face face-${side} ${face.cls}">${face.html(index + 1)}</div>`
+      : `<div class="face face-${side} face-blank"></div>`;
+    const leavesHtml = Array.from({ length: leafCount }, (_, i) =>
+      `<div class="leaf${i === maxSpread ? ' is-last' : ''}" data-i="${i}" style="--i:${i}">${faceHtml(faces[i * 2], 'front', i * 2)}${faceHtml(faces[i * 2 + 1], 'back', i * 2 + 1)}</div>`
+    ).join('');
+
+    const stage = document.createElement('div');
+    stage.className = 'book-stage';
+    stage.innerHTML = `
+      <div class="book-tilt">
+        <div class="book" data-open="0" tabindex="0" role="group" aria-roledescription="buku" aria-label="Buku pengalaman kerja" style="--total:${leafCount};--n:0">
+          <div class="book-shadow"></div>
+          <div class="book-board"></div>
+          <i class="book-edge l"></i><i class="book-edge r"></i>
+          ${leavesHtml}
+        </div>
+      </div>
+      <div class="book-controls">
+        <button class="book-btn" type="button" data-dir="-1" aria-label="Halaman sebelumnya">←</button>
+        <div class="book-progress">
+          <span class="book-label" role="status" aria-live="polite"></span>
+          <div class="book-dots">${labels.map((text, i) => `<button type="button" data-spread="${i}" aria-label="${esc(text)}"></button>`).join('')}</div>
+          <p class="book-hint">KLIK HALAMAN · ATAU TEKAN ← →</p>
+        </div>
+        <button class="book-btn" type="button" data-dir="1" aria-label="Halaman berikutnya">→</button>
+      </div>`;
+    timeline.insertAdjacentElement('afterend', stage);
+    experience.classList.add('has-book');
+
+    const book = $('.book', stage);
+    const tilt = $('.book-tilt', stage);
+    const leaves = $$('.leaf', book);
+    const prevBtn = $('[data-dir="-1"]', stage);
+    const nextBtn = $('[data-dir="1"]', stage);
+    const label = $('.book-label', stage);
+    const dots = $$('[data-spread]', stage);
+
+    let current = 0;
+    let interacted = false;
+    let flipTimers = [];
+    const duration = () => (parseFloat(getComputedStyle(stage).getPropertyValue('--dur')) || 1) * 1000;
+    const setVisible = (face, visible) => {
+      face.inert = !visible;
+      face.setAttribute('aria-hidden', String(!visible));
+    };
+
+    const updateUi = () => {
+      book.dataset.open = current > 0 ? '1' : '0';
+      book.style.setProperty('--n', current);
+      prevBtn.disabled = current === 0;
+      nextBtn.disabled = current === maxSpread;
+      label.textContent = labels[current];
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('is-active', i === current);
+        dot.setAttribute('aria-current', String(i === current));
+      });
+      leaves.forEach((leaf, i) => {
+        setVisible($('.face-front', leaf), i === current);
+        setVisible($('.face-back', leaf), i === current - 1);
+      });
+    };
+
+    // Turn pages one after another so jumps (table of contents, dots) cascade like real leaves.
+    const goTo = target => {
+      target = Math.max(0, Math.min(maxSpread, target));
+      if (target === current) return;
+      const forward = target > current;
+      current = target;
+      flipTimers.forEach(window.clearTimeout);
+      flipTimers = [];
+      const pending = leaves
+        .map((leaf, i) => ({ leaf, i }))
+        .filter(({ leaf, i }) => leaf.classList.contains('is-flipped') !== (i < target));
+      if (!forward) pending.reverse();
+      const step = pending.length > 1 ? Math.min(130, 650 / pending.length) : 0;
+      pending.forEach(({ leaf, i }, order) => {
+        flipTimers.push(window.setTimeout(() => {
+          leaf.classList.toggle('is-flipped', i < target);
+          leaf.classList.add('is-turning');
+          window.setTimeout(() => leaf.classList.remove('is-turning'), duration());
+        }, order * step));
+      });
+      updateUi();
+    };
+    updateUi();
+
+    let swiped = false;
+    book.addEventListener('click', event => {
+      if (swiped) return;
+      const jump = event.target.closest('[data-go]');
+      if (jump) { interacted = true; goTo(Number(jump.dataset.go)); return; }
+      if (event.target.closest('button, a')) return;
+      const leaf = event.target.closest('.leaf');
+      if (!leaf) return;
+      interacted = true;
+      const i = Number(leaf.dataset.i);
+      goTo(leaf.classList.contains('is-flipped') ? i : i + 1);
+    });
+    prevBtn.addEventListener('click', () => { interacted = true; goTo(current - 1); });
+    nextBtn.addEventListener('click', () => { interacted = true; goTo(current + 1); });
+    dots.forEach(dot => dot.addEventListener('click', () => { interacted = true; goTo(Number(dot.dataset.spread)); }));
+    stage.addEventListener('keydown', event => {
+      const target = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: maxSpread }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      interacted = true;
+      goTo(target);
+    });
+
+    // Swipe for touch screens (tablets).
+    let startX = 0, startY = 0, tracking = false;
+    book.addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse') return;
+      startX = event.clientX; startY = event.clientY; tracking = true;
+    });
+    book.addEventListener('pointercancel', () => { tracking = false; });
+    book.addEventListener('pointerup', event => {
+      if (!tracking) return;
+      tracking = false;
+      const dx = event.clientX - startX, dy = event.clientY - startY;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        swiped = true;
+        interacted = true;
+        goTo(current + (dx < 0 ? 1 : -1));
+        window.setTimeout(() => { swiped = false; }, 80);
+      }
+    });
+
+    // The whole book leans gently towards the cursor.
+    if (!reduceMotion && window.matchMedia('(hover: hover)').matches) {
+      stage.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'mouse') return;
+        const rect = stage.getBoundingClientRect();
+        const nx = (event.clientX - rect.left) / rect.width - 0.5;
+        const ny = (event.clientY - rect.top) / rect.height - 0.5;
+        tilt.style.setProperty('--tx', (nx * 8).toFixed(2));
+        tilt.style.setProperty('--ty', (ny * -5).toFixed(2));
+      });
+      stage.addEventListener('pointerleave', () => {
+        tilt.style.setProperty('--tx', 0);
+        tilt.style.setProperty('--ty', 0);
+      });
+    }
+
+    // Open the cover by itself the first time the book scrolls into view.
+    if ('IntersectionObserver' in window) {
+      const openObserver = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        openObserver.disconnect();
+        window.setTimeout(() => { if (!interacted && current === 0) goTo(1); }, 900);
+      }, { threshold: 0.5 });
+      openObserver.observe(stage);
+    }
+  }
+
+  // Reveal content as it enters the viewport.
+  const revealTargets = $$('.section-label, .book-stage, .intro-content > *, .timeline-item, .pi-item, .pi-preview, .skill-group, .education-card, .cert-row, .contact-main > *, .contact-description, .contact-links > *');
+  if ('IntersectionObserver' in window && !reduceMotion) {
+    revealTargets.forEach((element, index) => {
+      element.classList.add('reveal');
+      element.style.transitionDelay = `${(index % 4) * 75}ms`;
+    });
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          const el = entry.target;
+          window.setTimeout(() => { el.classList.remove('reveal', 'is-visible'); el.style.transitionDelay = ''; }, 1000);
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
+    revealTargets.forEach(element => observer.observe(element));
+  }
+
+  // Active navigation item based on the visible section.
+  const sections = $$('main section[id], footer[id]');
+  if ('IntersectionObserver' in window) {
+    const sectionObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        $$('#navLinks a').forEach(link => {
+          link.classList.toggle('active', link.getAttribute('href') === `#${entry.target.id}`);
+        });
+      });
+    }, { rootMargin: '-35% 0px -55% 0px' });
+    sections.forEach(section => sectionObserver.observe(section));
+  }
+
+  // Hero portrait: layered 3D that leans towards the cursor.
+  const heroVisual = $('.hero-visual');
+  const heroSection = $('.hero');
+  if (heroVisual && heroSection && !reduceMotion && window.matchMedia('(hover: hover)').matches) {
+    heroSection.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse') return;
+      const rect = heroSection.getBoundingClientRect();
+      const nx = (event.clientX - rect.left) / rect.width - 0.5;
+      const ny = (event.clientY - rect.top) / rect.height - 0.5;
+      heroVisual.style.setProperty('--tx', (nx * 18).toFixed(2));
+      heroVisual.style.setProperty('--ty', (ny * -12).toFixed(2));
+    });
+    heroSection.addEventListener('pointerleave', () => {
+      heroVisual.style.setProperty('--tx', 0);
+      heroVisual.style.setProperty('--ty', 0);
+    });
+  }
+
+  // Projects: editorial index with one shared preview.
+  const pindex = $('#pindex');
+  if (pindex) {
+    const list = $('.pi-list', pindex);
+    const items = $$('.pi-item', pindex);
+    const slides = $$('.pi-slide', pindex);
+    const stage = $('.pi-stage', pindex);
+    let open = 0;
+    const show = index => slides.forEach((slide, k) => {
+      slide.classList.toggle('is-active', k === index);
+      if (!slide.hasAttribute('data-decor')) slide.setAttribute('aria-hidden', String(k !== index));
+    });
+    const setOpen = index => {
+      open = index;
+      items.forEach((item, k) => {
+        const on = k === index;
+        item.classList.toggle('is-open', on);
+        $('.pi-head', item).setAttribute('aria-expanded', String(on));
+        $('.pi-panel', item).inert = !on;
+      });
+      show(index);
+    };
+    items.forEach((item, i) => {
+      const head = $('.pi-head', item);
+      head.addEventListener('click', () => setOpen(i));
+      head.addEventListener('focus', () => show(i));
+      head.addEventListener('pointerenter', event => {
+        if (event.pointerType !== 'mouse') return;
+        list.classList.add('has-hover');
+        item.classList.add('is-hover');
+        show(i);
+      });
+      head.addEventListener('pointerleave', () => {
+        list.classList.remove('has-hover');
+        item.classList.remove('is-hover');
+        show(open);
+      });
+    });
+    list.addEventListener('focusout', event => { if (!list.contains(event.relatedTarget)) show(open); });
+    setOpen(0);
+
+    // The preview leans gently towards the cursor.
+    const preview = $('.pi-preview', pindex);
+    if (!reduceMotion && window.matchMedia('(hover: hover)').matches) {
+      preview.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'mouse') return;
+        const rect = preview.getBoundingClientRect();
+        const nx = (event.clientX - rect.left) / rect.width - 0.5;
+        const ny = (event.clientY - rect.top) / rect.height - 0.5;
+        stage.style.setProperty('--ry', (-4 + nx * 14).toFixed(2) + 'deg');
+        stage.style.setProperty('--rx', (2 + ny * -10).toFixed(2) + 'deg');
+      });
+      preview.addEventListener('pointerleave', () => {
+        stage.style.removeProperty('--ry');
+        stage.style.removeProperty('--rx');
+      });
+    }
+  }
+
+  // Footer year.
+  const year = $('#year');
+  if (year) year.textContent = new Date().getFullYear();
+})();
