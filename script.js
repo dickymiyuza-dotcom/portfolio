@@ -4,19 +4,28 @@
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Theme: follow the system on first visit, then allow manual switching.
-  const savedTheme = localStorage.getItem('dicky-theme');
-  if (savedTheme === 'dark' || savedTheme === 'light') {
-    root.dataset.theme = savedTheme;
-  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    root.dataset.theme = 'dark';
-  }
+  // Theme: dark by default on the first visit, then remember the visitor's choice.
+  const themeColors = { dark: '#101a15', light: '#e8e3d3' };
+  const applyTheme = theme => {
+    root.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme]);
+  };
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem('dicky-theme'); } catch (error) { /* storage can be blocked */ }
+  applyTheme(savedTheme === 'light' ? 'light' : 'dark');
 
   $('#themeToggle')?.addEventListener('click', () => {
     const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    root.dataset.theme = next;
-    localStorage.setItem('dicky-theme', next);
+    applyTheme(next);
+    try { localStorage.setItem('dicky-theme', next); } catch (error) { /* ignore */ }
   });
+
+  // After a reload always start from the top: no restored scroll position and no leftover #section in the address.
+  const navigation = window.performance?.getEntriesByType?.('navigation')[0];
+  if (navigation?.type === 'reload') {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }
 
   // Mobile navigation.
   const menuButton = $('#menuToggle');
@@ -332,10 +341,125 @@
       }, { threshold: 0.5 });
       openObserver.observe(stage);
     }
+
+    // Mobile: a single-page book (one page at a time) for touch screens.
+    const pageLabels = ['Sampul', 'Daftar isi', 'Prakata', ...entries.flatMap(entry => {
+      const text = `${entry.count} / ${pad(total)} — ${entry.title}`;
+      return [text, text];
+    })];
+    const lastPage = faces.length - 1;
+    const mstage = document.createElement('div');
+    mstage.className = 'mbook-stage';
+    mstage.innerHTML = `
+      <div class="mbook-tilt">
+        <div class="mbook" tabindex="0" role="group" aria-roledescription="buku" aria-label="Buku pengalaman kerja" style="--total:${faces.length};--n:0">
+          <div class="mbook-board"></div>
+          <i class="book-edge r"></i>
+          ${faces.map((face, i) => `<div class="mleaf${i === lastPage ? ' is-last' : ''}" data-i="${i}" style="--i:${i}"><div class="face face-front ${face.cls}">${face.html(i + 1)}</div><div class="face face-back face-blank"></div></div>`).join('')}
+        </div>
+      </div>
+      <div class="book-controls mbook-controls">
+        <button class="book-btn" type="button" data-dir="-1" aria-label="Halaman sebelumnya">←</button>
+        <div class="book-progress">
+          <span class="book-label" role="status" aria-live="polite"></span>
+          <div class="mbook-bar" aria-hidden="true"><i></i></div>
+          <p class="book-hint">GESER ATAU KETUK HALAMAN</p>
+        </div>
+        <button class="book-btn" type="button" data-dir="1" aria-label="Halaman berikutnya">→</button>
+      </div>`;
+    stage.insertAdjacentElement('afterend', mstage);
+
+    const mbook = $('.mbook', mstage);
+    const mleaves = $$('.mleaf', mbook);
+    const mprev = $('[data-dir="-1"]', mstage);
+    const mnext = $('[data-dir="1"]', mstage);
+    const mlabel = $('.book-label', mstage);
+    const mbar = $('.mbook-bar i', mstage);
+    let mcur = 0;
+    let minteracted = false;
+    let mtimers = [];
+
+    const mupdate = () => {
+      mbook.style.setProperty('--n', mcur);
+      mprev.disabled = mcur === 0;
+      mnext.disabled = mcur === lastPage;
+      mlabel.textContent = `${pageLabels[mcur]} · hal. ${mcur + 1}/${faces.length}`;
+      mbar.style.transform = `scaleX(${(mcur + 1) / faces.length})`;
+      mleaves.forEach((leaf, i) => setVisible($('.face-front', leaf), i === mcur));
+    };
+
+    const mgo = target => {
+      target = Math.max(0, Math.min(lastPage, target));
+      if (target === mcur) return;
+      const forward = target > mcur;
+      mcur = target;
+      mtimers.forEach(window.clearTimeout);
+      mtimers = [];
+      const pending = mleaves
+        .map((leaf, i) => ({ leaf, i }))
+        .filter(({ leaf, i }) => leaf.classList.contains('is-flipped') !== (i < target));
+      if (!forward) pending.reverse();
+      const step = pending.length > 1 ? Math.min(110, 600 / pending.length) : 0;
+      pending.forEach(({ leaf, i }, order) => {
+        mtimers.push(window.setTimeout(() => {
+          leaf.classList.toggle('is-flipped', i < target);
+          leaf.classList.add('is-turning');
+          window.setTimeout(() => leaf.classList.remove('is-turning'), 900);
+        }, order * step));
+      });
+      mupdate();
+    };
+    mupdate();
+
+    let mSwiped = false, msx = 0, msy = 0, mtracking = false;
+    mbook.addEventListener('pointerdown', event => { msx = event.clientX; msy = event.clientY; mtracking = true; });
+    mbook.addEventListener('pointercancel', () => { mtracking = false; });
+    mbook.addEventListener('pointerup', event => {
+      if (!mtracking) return;
+      mtracking = false;
+      const dx = event.clientX - msx, dy = event.clientY - msy;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        mSwiped = true;
+        minteracted = true;
+        mgo(mcur + (dx < 0 ? 1 : -1));
+        window.setTimeout(() => { mSwiped = false; }, 80);
+      }
+    });
+    mbook.addEventListener('click', event => {
+      if (mSwiped) return;
+      const jump = event.target.closest('[data-go]');
+      if (jump) {
+        minteracted = true;
+        const spread = Number(jump.dataset.go);
+        mgo(spread <= 1 ? spread : spread * 2 - 1);
+        return;
+      }
+      if (event.target.closest('button, a')) return;
+      minteracted = true;
+      const rect = mbook.getBoundingClientRect();
+      mgo(mcur + (event.clientX - rect.left < rect.width * 0.3 ? -1 : 1));
+    });
+    mprev.addEventListener('click', () => { minteracted = true; mgo(mcur - 1); });
+    mnext.addEventListener('click', () => { minteracted = true; mgo(mcur + 1); });
+    mstage.addEventListener('keydown', event => {
+      const target = { ArrowRight: mcur + 1, ArrowLeft: mcur - 1, Home: 0, End: lastPage }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      minteracted = true;
+      mgo(target);
+    });
+    if ('IntersectionObserver' in window) {
+      const mOpenObserver = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        mOpenObserver.disconnect();
+        window.setTimeout(() => { if (!minteracted && mcur === 0) mgo(1); }, 900);
+      }, { threshold: 0.5 });
+      mOpenObserver.observe(mstage);
+    }
   }
 
   // Reveal content as it enters the viewport.
-  const revealTargets = $$('.section-label, .book-stage, .intro-content > *, .timeline-item, .pi-item, .pi-preview, .skill-group, .education-card, .cert-row, .contact-main > *, .contact-description, .contact-links > *');
+  const revealTargets = $$('.section-label, .book-stage, .mbook-stage, .intro-content > *, .timeline-item, .pi-item, .pi-preview, .skill-group, .education-card, .cert-row, .contact-main > *, .contact-description, .contact-links > *');
   if ('IntersectionObserver' in window && !reduceMotion) {
     revealTargets.forEach((element, index) => {
       element.classList.add('reveal');
@@ -384,6 +508,21 @@
       heroVisual.style.setProperty('--tx', 0);
       heroVisual.style.setProperty('--ty', 0);
     });
+  } else if (heroVisual && !reduceMotion && 'IntersectionObserver' in window) {
+    // Touch screens have no cursor: the portrait sways on its own while it is on screen.
+    let visible = false, running = false;
+    const startedAt = performance.now();
+    const sway = now => {
+      if (!visible) { running = false; return; }
+      const t = (now - startedAt) / 1000;
+      heroVisual.style.setProperty('--tx', (Math.sin(t * 0.9) * 7).toFixed(2));
+      heroVisual.style.setProperty('--ty', (Math.cos(t * 0.7) * 4).toFixed(2));
+      window.requestAnimationFrame(sway);
+    };
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible && !running) { running = true; window.requestAnimationFrame(sway); }
+    }, { threshold: 0.1 }).observe(heroVisual);
   }
 
   // Projects: editorial index with one shared preview.
@@ -393,24 +532,25 @@
     const items = $$('.pi-item', pindex);
     const slides = $$('.pi-slide', pindex);
     const stage = $('.pi-stage', pindex);
-    let open = 0;
+    let open = 0, last = 0;
     const show = index => slides.forEach((slide, k) => {
       slide.classList.toggle('is-active', k === index);
       if (!slide.hasAttribute('data-decor')) slide.setAttribute('aria-hidden', String(k !== index));
     });
     const setOpen = index => {
       open = index;
+      if (index >= 0) last = index;
       items.forEach((item, k) => {
         const on = k === index;
         item.classList.toggle('is-open', on);
         $('.pi-head', item).setAttribute('aria-expanded', String(on));
         $('.pi-panel', item).inert = !on;
       });
-      show(index);
+      show(index >= 0 ? index : last);
     };
     items.forEach((item, i) => {
       const head = $('.pi-head', item);
-      head.addEventListener('click', () => setOpen(i));
+      head.addEventListener('click', () => setOpen(open === i ? -1 : i));
       head.addEventListener('focus', () => show(i));
       head.addEventListener('pointerenter', event => {
         if (event.pointerType !== 'mouse') return;
@@ -421,10 +561,10 @@
       head.addEventListener('pointerleave', () => {
         list.classList.remove('has-hover');
         item.classList.remove('is-hover');
-        show(open);
+        show(open >= 0 ? open : last);
       });
     });
-    list.addEventListener('focusout', event => { if (!list.contains(event.relatedTarget)) show(open); });
+    list.addEventListener('focusout', event => { if (!list.contains(event.relatedTarget)) show(open >= 0 ? open : last); });
     setOpen(0);
 
     // The preview leans gently towards the cursor.
