@@ -20,6 +20,35 @@
     try { localStorage.setItem('dicky-theme', next); } catch (error) { /* ignore */ }
   });
 
+  // Opening title sequence: plays once per tab (add ?intro to the address to replay it).
+  const intro = $('#intro');
+  if (intro && root.classList.contains('intro-pending')) {
+    const counter = $('#introCount');
+    const startedAt = performance.now();
+    const length = 3000;
+    let finished = false, frame = 0;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      window.cancelAnimationFrame(frame);
+      intro.classList.add('is-done');
+      window.setTimeout(() => root.classList.add('intro-go'), 450);
+      window.setTimeout(() => { root.classList.remove('intro-pending'); intro.remove(); }, 1300);
+      try { sessionStorage.setItem('dicky-intro', '1'); } catch (error) { /* ignore */ }
+    };
+    const tick = now => {
+      const amount = Math.min(1, (now - startedAt) / length);
+      counter.textContent = String(Math.round(amount * 100)).padStart(3, '0');
+      if (amount < 1) frame = window.requestAnimationFrame(tick); else finish();
+    };
+    frame = window.requestAnimationFrame(tick);
+    intro.addEventListener('click', finish);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') finish(); });
+  } else {
+    root.classList.add('intro-go');
+    intro?.remove();
+  }
+
   // After a reload always start from the top: no restored scroll position and no leftover #section in the address.
   const navigation = window.performance?.getEntriesByType?.('navigation')[0];
   if (navigation?.type === 'reload') {
@@ -51,6 +80,7 @@
   // Reading progress.
   const progress = $('#progress');
   const header = $('#siteHeader');
+  const heroEl = $('.hero');
   let ticking = false;
   const updateProgress = () => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -58,6 +88,7 @@
     if (window.scrollY > 24) header?.classList.add('is-scrolled');
     else if (window.scrollY < 8) header?.classList.remove('is-scrolled');
     progress.style.transform = `scaleX(${Math.min(1, Math.max(0, amount))})`;
+    if (heroEl && !reduceMotion) heroEl.style.setProperty('--hp', Math.min(1, Math.max(0, window.scrollY / ((heroEl.offsetHeight || 1) * 0.85))).toFixed(3));
     ticking = false;
   };
   window.addEventListener('scroll', () => {
@@ -251,7 +282,7 @@
     };
 
     // Turn pages one after another so jumps (table of contents, dots) cascade like real leaves.
-    const goTo = target => {
+    const flipTo = target => {
       target = Math.max(0, Math.min(maxSpread, target));
       if (target === current) return;
       const forward = target > current;
@@ -273,6 +304,11 @@
       updateUi();
     };
     updateUi();
+
+    // In the scroll-driven scene (desktop) every navigation is turned into a scroll; otherwise pages flip directly.
+    let isPinned = () => false;
+    let scrollToSpread = () => {};
+    const goTo = target => (isPinned() ? scrollToSpread(target) : flipTo(target));
 
     let swiped = false;
     book.addEventListener('click', event => {
@@ -337,7 +373,7 @@
       const openObserver = new IntersectionObserver(([entry]) => {
         if (!entry.isIntersecting) return;
         openObserver.disconnect();
-        window.setTimeout(() => { if (!interacted && current === 0) goTo(1); }, 900);
+        window.setTimeout(() => { if (!interacted && current === 0 && !isPinned()) flipTo(1); }, 900);
       }, { threshold: 0.5 });
       openObserver.observe(stage);
     }
@@ -455,6 +491,67 @@
         window.setTimeout(() => { if (!minteracted && mcur === 0) mgo(1); }, 900);
       }, { threshold: 0.5 });
       mOpenObserver.observe(mstage);
+    }
+
+    // Scroll-driven scene (desktop): the page stays put while scrolling turns the pages of the book.
+    const container = experience.querySelector(':scope > .container');
+    const sectionHeading = container && $('.section-heading', container);
+    if (container && sectionHeading && !reduceMotion) {
+      const scene = document.createElement('div');
+      scene.className = 'exp-scene';
+      scene.style.setProperty('--steps', maxSpread);
+      const sticky = document.createElement('div');
+      sticky.className = 'exp-sticky';
+      const fit = document.createElement('div');
+      fit.className = 'exp-fit';
+      timeline.insertAdjacentElement('beforebegin', scene);
+      scene.append(sticky);
+      sticky.append(fit);
+      fit.append(sectionHeading, stage, mstage);
+      experience.classList.add('has-pin');
+
+      const pinQuery = window.matchMedia('(min-width: 861px) and (min-height: 560px)');
+      isPinned = () => pinQuery.matches;
+      const range = () => scene.offsetHeight - window.innerHeight;
+      scrollToSpread = index => {
+        const top = scene.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({ top: top + ((Math.max(0, Math.min(maxSpread, index)) + 0.5) / (maxSpread + 1)) * range(), behavior: 'smooth' });
+      };
+
+      let sceneTicking = false;
+      const syncScene = () => {
+        sceneTicking = false;
+        if (!isPinned()) return;
+        const total = range();
+        if (total <= 0) return;
+        const progress = Math.min(1, Math.max(0, -scene.getBoundingClientRect().top / total));
+        flipTo(Math.min(maxSpread, Math.floor(progress * (maxSpread + 1))));
+      };
+      window.addEventListener('scroll', () => {
+        if (sceneTicking) return;
+        sceneTicking = true;
+        window.requestAnimationFrame(syncScene);
+      }, { passive: true });
+
+      // Scale the scene down on short screens so heading and book always fit in one view.
+      const fitScene = () => {
+        fit.style.zoom = '';
+        if (!isPinned() || !('zoom' in document.body.style)) return;
+        const available = window.innerHeight - 92;
+        const natural = fit.offsetHeight;
+        if (natural > available) fit.style.zoom = String(Math.max(0.6, available / natural));
+      };
+      const hint = $('.book-hint', stage);
+      const refreshMode = () => {
+        if (hint) hint.textContent = isPinned() ? 'GULIR UNTUK MEMBALIK HALAMAN' : 'KLIK HALAMAN · ATAU TEKAN ← →';
+        fitScene();
+        syncScene();
+      };
+      window.addEventListener('resize', refreshMode);
+      window.addEventListener('load', fitScene);
+      document.fonts?.ready.then(fitScene);
+      if (pinQuery.addEventListener) pinQuery.addEventListener('change', refreshMode);
+      refreshMode();
     }
   }
 

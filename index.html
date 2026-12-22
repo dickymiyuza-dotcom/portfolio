@@ -4,15 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101a15">
-  <script>if("scrollRestoration"in history)history.scrollRestoration="manual";try{var t=localStorage.getItem("dicky-theme");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+  <script>if("scrollRestoration"in history)history.scrollRestoration="manual";try{var d=document.documentElement,q=location.search.indexOf("intro")>-1;if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&!location.hash)d.classList.add("intro-pending")}catch(e){}try{var t=localStorage.getItem("dicky-theme");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
   <meta name="description" content="Portofolio Dicky Oktamiyuza — Web Developer, Laravel, PHP, MySQL, administrasi dan operasional.">
   <title>Dicky Oktamiyuza — Portfolio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro-half intro-top"></div><div class="intro-half intro-bottom"></div>
+    <div class="intro-rings"><i></i><i></i></div>
+    <div class="intro-inner">
+      <p class="intro-kicker"><span>PORTOFOLIO / 2026</span><span>PADANG, INDONESIA</span></p>
+      <div class="intro-main">
+        <h2 class="intro-title"><span class="line"><span>Dicky</span></span><span class="line"><span>Oktamiyuza<i>.</i></span></span></h2>
+        <p class="intro-role">WEB DEVELOPER · LARAVEL · DATA</p>
+      </div>
+      <div class="intro-foot"><span class="intro-count" id="introCount">000</span><div class="intro-bar"><i></i></div><button class="intro-skip" type="button" id="introSkip">LEWATI ↗</button></div>
+    </div>
+  </div>
   <div class="progress" id="progress"></div>
   <header class="site-header" id="siteHeader">
     <div class="container nav-wrap">
@@ -283,6 +295,8 @@
       <div class="footer-bottom"><a class="brand footer-brand" href="#home"><span class="brand-mark">D<span>.</span></span><span>Dicky Oktamiyuza</span></a><span>DIRANCANG DENGAN TELITI · © <span id="year">2026</span></span><a href="#home">KEMBALI KE ATAS ↑</a></div>
     </div>
   </footer>
-  <script src="script.js?v=6"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+  <script src="scene.js?v=1" defer></script>
+  <script src="script.js?v=9"></script>
 </body>
 </html>
