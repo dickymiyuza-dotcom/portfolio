@@ -388,7 +388,7 @@ h1 em,h2 em{font-style:normal;color:var(--accent)}
 .meta-steps{display:flex;gap:6px;margin-top:22px}
 .meta-steps i{width:18px;height:3px;border-radius:2px;background:var(--line)}
 .meta-steps i.on{background:var(--accent)}
-.ribbon{position:absolute;top:0;left:clamp(26px,3vw,40px);width:30px;height:92px;z-index:3;background:linear-gradient(180deg,var(--accent),var(--deep));clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
+.ribbon{position:absolute;top:0;right:clamp(44px,5vw,64px);width:30px;height:92px;z-index:3;background:linear-gradient(180deg,var(--accent),var(--deep));clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
 .entry-title{font-size:clamp(20px,2.2vw,26px);line-height:1.2;margin-top:14px}
 .entry-title small{font-family:var(--font-body);font-size:13.5px;letter-spacing:0;font-weight:500;color:var(--muted)}
 .entry-co{font-size:13.5px;font-weight:700;color:var(--accent);margin-top:8px}
@@ -657,3 +657,23 @@ html.has-webgl .contact-section{background:color-mix(in srgb,var(--deep) 42%,tra
 .eyebrow,.section-label,.project-type,.timeline-date,.portrait-top,.portrait-caption,.hero-meta,.visual-caption,.edu-kicker,.cert-row>span,.cert-row time,.footer-bottom,
 .pg-kicker,.folio,.toc-n,.toc-y,.pi-no,.pi-meta,.pi-facts dt,.pp-top,.pp-foot,.pp-pills span,.cover-kicker,.cover-name,.cover-hint,.book-label,.book-hint,.meta-date,.pi-note{font-weight:500}
 .book-hint,.pi-note{opacity:1}
+
+/* =========================================================
+   Phones (Android): the experience book is also scroll-driven
+   ========================================================= */
+@media(max-width:860px) and (min-height:520px){
+  .has-pin .exp-scene{height:calc(100vh + var(--msteps,12)*28vh);height:calc(100svh + var(--msteps,12)*28svh)}
+  .has-pin .exp-sticky{position:sticky;top:0;height:100vh;height:100svh;padding-top:76px;display:flex;align-items:center;justify-content:center}
+  .has-pin .exp-fit{width:100%}
+  .has-pin .section-heading{margin-bottom:6px}
+  .has-pin .section-heading>p{display:none}
+  .has-pin .mbook-controls{margin-top:46px}
+}
+/* Android Chrome: no grey flash on tap, no double-tap zoom on controls, stable text size */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,.leaf,.mleaf,.pi-head{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.mbook,.mleaf{touch-action:pan-y}
+@media(max-width:480px){
+  .pi-flow{display:grid;grid-template-columns:1fr 1fr;row-gap:16px}
+  .pi-flow li:nth-child(even)::before{background:var(--line)}
+}

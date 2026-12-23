@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101a15">
-  <script>if("scrollRestoration"in history)history.scrollRestoration="manual";try{var d=document.documentElement,q=location.search.indexOf("intro")>-1;if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&!location.hash)d.classList.add("intro-pending")}catch(e){}try{var t=localStorage.getItem("dicky-theme");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+  <script>if("scrollRestoration"in history)history.scrollRestoration="manual";try{var d=document.documentElement,q=location.search.indexOf("intro")>-1;if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&!location.hash&&(q||!sessionStorage.getItem("dicky-intro")))d.classList.add("intro-pending")}catch(e){}try{var t=localStorage.getItem("dicky-theme-v2");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
   <meta name="description" content="Portofolio Dicky Oktamiyuza — Web Developer, Laravel, PHP, MySQL, administrasi dan operasional.">
   <title>Dicky Oktamiyuza — Portfolio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div class="intro" id="intro" aria-hidden="true">
@@ -297,6 +297,6 @@
   </footer>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
   <script src="scene.js?v=1" defer></script>
-  <script src="script.js?v=9"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>

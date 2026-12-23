@@ -11,19 +11,20 @@
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColors[theme]);
   };
   let savedTheme = null;
-  try { savedTheme = localStorage.getItem('dicky-theme'); } catch (error) { /* storage can be blocked */ }
+  try { savedTheme = localStorage.getItem('dicky-theme-v2'); } catch (error) { /* storage can be blocked */ }
   applyTheme(savedTheme === 'light' ? 'light' : 'dark');
 
   $('#themeToggle')?.addEventListener('click', () => {
     const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next);
-    try { localStorage.setItem('dicky-theme', next); } catch (error) { /* ignore */ }
+    try { localStorage.setItem('dicky-theme-v2', next); } catch (error) { /* ignore */ }
   });
 
-  // Opening title sequence: plays once per tab (add ?intro to the address to replay it).
+  // Opening title sequence: plays once per visit (tab session). Add ?intro to the address to replay it.
   const intro = $('#intro');
   if (intro && root.classList.contains('intro-pending')) {
     const counter = $('#introCount');
+    try { sessionStorage.setItem('dicky-intro', '1'); } catch (error) { /* ignore */ }
     const startedAt = performance.now();
     const length = 3000;
     let finished = false, frame = 0;
@@ -34,7 +35,6 @@
       intro.classList.add('is-done');
       window.setTimeout(() => root.classList.add('intro-go'), 450);
       window.setTimeout(() => { root.classList.remove('intro-pending'); intro.remove(); }, 1300);
-      try { sessionStorage.setItem('dicky-intro', '1'); } catch (error) { /* ignore */ }
     };
     const tick = now => {
       const amount = Math.min(1, (now - startedAt) / length);
@@ -424,7 +424,7 @@
       mleaves.forEach((leaf, i) => setVisible($('.face-front', leaf), i === mcur));
     };
 
-    const mgo = target => {
+    const mflip = target => {
       target = Math.max(0, Math.min(lastPage, target));
       if (target === mcur) return;
       const forward = target > mcur;
@@ -446,6 +446,11 @@
       mupdate();
     };
     mupdate();
+
+    // On phones the scroll drives the pages too (see the scene below); otherwise pages flip directly.
+    let isMobilePinned = () => false;
+    let mscrollTo = () => {};
+    const mgo = target => (isMobilePinned() ? mscrollTo(target) : mflip(target));
 
     let mSwiped = false, msx = 0, msy = 0, mtracking = false;
     mbook.addEventListener('pointerdown', event => { msx = event.clientX; msy = event.clientY; mtracking = true; });
@@ -488,7 +493,7 @@
       const mOpenObserver = new IntersectionObserver(([entry]) => {
         if (!entry.isIntersecting) return;
         mOpenObserver.disconnect();
-        window.setTimeout(() => { if (!minteracted && mcur === 0) mgo(1); }, 900);
+        window.setTimeout(() => { if (!minteracted && mcur === 0 && !isMobilePinned()) mflip(1); }, 900);
       }, { threshold: 0.5 });
       mOpenObserver.observe(mstage);
     }
@@ -500,6 +505,7 @@
       const scene = document.createElement('div');
       scene.className = 'exp-scene';
       scene.style.setProperty('--steps', maxSpread);
+      scene.style.setProperty('--msteps', lastPage);
       const sticky = document.createElement('div');
       sticky.className = 'exp-sticky';
       const fit = document.createElement('div');
@@ -512,20 +518,29 @@
 
       const pinQuery = window.matchMedia('(min-width: 861px) and (min-height: 560px)');
       isPinned = () => pinQuery.matches;
+      const mobilePinQuery = window.matchMedia('(max-width: 860px) and (min-height: 520px)');
+      isMobilePinned = () => mobilePinQuery.matches;
       const range = () => scene.offsetHeight - window.innerHeight;
       scrollToSpread = index => {
         const top = scene.getBoundingClientRect().top + window.scrollY;
         window.scrollTo({ top: top + ((Math.max(0, Math.min(maxSpread, index)) + 0.5) / (maxSpread + 1)) * range(), behavior: 'smooth' });
       };
 
+      mscrollTo = index => {
+        const top = scene.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({ top: top + ((Math.max(0, Math.min(lastPage, index)) + 0.5) / (lastPage + 1)) * range(), behavior: 'smooth' });
+      };
+
       let sceneTicking = false;
       const syncScene = () => {
         sceneTicking = false;
-        if (!isPinned()) return;
+        const desktop = isPinned(), phone = isMobilePinned();
+        if (!desktop && !phone) return;
         const total = range();
         if (total <= 0) return;
         const progress = Math.min(1, Math.max(0, -scene.getBoundingClientRect().top / total));
-        flipTo(Math.min(maxSpread, Math.floor(progress * (maxSpread + 1))));
+        if (desktop) flipTo(Math.min(maxSpread, Math.floor(progress * (maxSpread + 1))));
+        else mflip(Math.min(lastPage, Math.floor(progress * (lastPage + 1))));
       };
       window.addEventListener('scroll', () => {
         if (sceneTicking) return;
@@ -536,21 +551,23 @@
       // Scale the scene down on short screens so heading and book always fit in one view.
       const fitScene = () => {
         fit.style.zoom = '';
-        if (!isPinned() || !('zoom' in document.body.style)) return;
+        if (!(isPinned() || isMobilePinned()) || !('zoom' in document.body.style)) return;
         const available = window.innerHeight - 92;
         const natural = fit.offsetHeight;
         if (natural > available) fit.style.zoom = String(Math.max(0.6, available / natural));
       };
       const hint = $('.book-hint', stage);
+      const phoneHint = $('.book-hint', mstage);
       const refreshMode = () => {
         if (hint) hint.textContent = isPinned() ? 'GULIR UNTUK MEMBALIK HALAMAN' : 'KLIK HALAMAN · ATAU TEKAN ← →';
+        if (phoneHint) phoneHint.textContent = isMobilePinned() ? 'GULIR UNTUK MEMBALIK HALAMAN' : 'GESER ATAU KETUK HALAMAN';
         fitScene();
         syncScene();
       };
       window.addEventListener('resize', refreshMode);
       window.addEventListener('load', fitScene);
       document.fonts?.ready.then(fitScene);
-      if (pinQuery.addEventListener) pinQuery.addEventListener('change', refreshMode);
+      if (pinQuery.addEventListener) { pinQuery.addEventListener('change', refreshMode); mobilePinQuery.addEventListener('change', refreshMode); }
       refreshMode();
     }
   }
