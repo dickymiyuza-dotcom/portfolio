@@ -2,7 +2,28 @@
   const root = document.documentElement;
   const $ = (selector, scope = document) => scope.querySelector(selector);
   const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // "Reduce motion" is respected, but the visitor can switch the effects on again (button below).
+  const motionOverride = root.classList.contains('motion-on');
+  const systemReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = systemReduced && !motionOverride;
+  if (systemReduced && !motionOverride) {
+    let hidden = false;
+    try { hidden = sessionStorage.getItem('dicky-motion-hide') === '1'; } catch (error) { /* ignore */ }
+    if (!hidden) {
+      const bar = document.createElement('div');
+      bar.className = 'motion-bar';
+      bar.innerHTML = '<span>Efek animasi dan 3D dimatikan oleh pengaturan perangkat Anda.</span><button type="button" data-on>Aktifkan</button><button type="button" data-close aria-label="Tutup">×</button>';
+      document.body.append(bar);
+      bar.querySelector('[data-on]').addEventListener('click', () => {
+        try { localStorage.setItem('dicky-motion', 'on'); } catch (error) { /* ignore */ }
+        window.location.reload();
+      });
+      bar.querySelector('[data-close]').addEventListener('click', () => {
+        bar.remove();
+        try { sessionStorage.setItem('dicky-motion-hide', '1'); } catch (error) { /* ignore */ }
+      });
+    }
+  }
 
   // Theme: dark by default on the first visit, then remember the visitor's choice.
   const themeColors = { dark: '#101a15', light: '#e8e3d3' };
@@ -696,6 +717,179 @@
         stage.style.removeProperty('--ry');
         stage.style.removeProperty('--rx');
       });
+    }
+  }
+
+  // Education & certificates: holographic cards, plus a scroll-driven 3D stack for the certificates.
+  const eduSection = $('#pendidikan');
+  if (eduSection && !reduceMotion) {
+    const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const clamp01 = value => Math.min(1, Math.max(0, value));
+    const hasHover = window.matchMedia('(hover: hover)').matches;
+
+    // 1) Education cards: tilt towards the cursor with a foil sheen on top.
+    $$('.education-card', eduSection).forEach(card => {
+      const layer = document.createElement('span');
+      layer.className = 'holo-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      card.append(layer);
+      if (!hasHover) return;
+      card.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'mouse') return;
+        const rect = card.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width;
+        const y = (event.clientY - rect.top) / rect.height;
+        card.style.setProperty('--mx', x.toFixed(3));
+        card.style.setProperty('--my', y.toFixed(3));
+        card.style.setProperty('--ry', ((x - 0.5) * 12).toFixed(2) + 'deg');
+        card.style.setProperty('--rx', ((0.5 - y) * 9).toFixed(2) + 'deg');
+        card.style.setProperty('--px', ((x - 0.5) * 16).toFixed(1) + 'px');
+        card.style.setProperty('--py', ((y - 0.5) * 16).toFixed(1) + 'px');
+      });
+      card.addEventListener('pointerleave', () => ['--mx', '--my', '--rx', '--ry', '--px', '--py'].forEach(name => card.style.removeProperty(name)));
+    });
+
+    // 2) Certificates: a stack of cards that is pulled apart while scrolling.
+    const certList = $('.cert-list', eduSection);
+    const rows = certList ? $$('.cert-row', certList) : [];
+    if (rows.length) {
+      const certs = rows.map(row => ({
+        no: $('span', row).textContent.trim(),
+        title: [...$('p', row).childNodes].filter(node => node.nodeType === 3).map(node => node.textContent).join('').trim(),
+        issuer: $('small', row).textContent.trim(),
+        date: $('time', row).textContent.trim()
+      }));
+      const count = certs.length;
+      const pad2 = value => String(value).padStart(2, '0');
+      const badge = issuer => {
+        if (/angga/i.test(issuer)) return 'BWA';
+        if (/udemy/i.test(issuer)) return 'U';
+        if (/karier|prakerja/i.test(issuer)) return 'KM';
+        return issuer.split(/\W+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+      };
+
+      const scene = document.createElement('div');
+      scene.className = 'cdeck-scene';
+      scene.setAttribute('aria-hidden', 'true');
+      scene.style.setProperty('--steps', (count - 1) + 0.4);
+      scene.innerHTML = `
+        <div class="cdeck-sticky">
+          <div class="cdeck">
+            <aside class="cdeck-side">
+              <p class="cdeck-label">SERTIFIKASI &amp; PELATIHAN</p>
+              <p class="cdeck-count"><b>01</b><span>/ ${pad2(count)}</span></p>
+              <ol class="cdeck-rail">
+                ${certs.map((cert, i) => `<li data-i="${i}"><button type="button" tabindex="-1"><time>${escapeHtml(cert.date)}</time><span>${escapeHtml(cert.title)}</span></button></li>`).join('')}
+              </ol>
+            </aside>
+            <div class="cdeck-stage">
+              ${certs.map((cert, i) => `
+                <article class="ccard" data-i="${i}">
+                  <div class="ccard-face">
+                    <div class="ccard-top"><span class="ccard-badge">${escapeHtml(badge(cert.issuer))}</span><span class="ccard-issuer">${escapeHtml(cert.issuer)}</span><span class="ccard-no">${pad2(i + 1)} / ${pad2(count)}</span></div>
+                    <h3 class="ccard-title">${escapeHtml(cert.title)}</h3>
+                    <div class="ccard-bottom"><span class="ccard-date">${escapeHtml(cert.date)}</span><span class="ccard-seal"></span></div>
+                    <span class="ccard-dim"></span><span class="holo-layer"></span>
+                  </div>
+                </article>`).join('')}
+            </div>
+          </div>
+        </div>`;
+      certList.insertAdjacentElement('afterend', scene);
+      eduSection.classList.add('has-deck');
+
+      const stage = $('.cdeck-stage', scene);
+      const cards = $$('.ccard', scene);
+      const railItems = $$('.cdeck-rail li', scene);
+      const counter = $('.cdeck-count b', scene);
+
+      const range = () => scene.offsetHeight - window.innerHeight;
+      const readTarget = () => {
+        const total = range();
+        const progress = total > 0 ? clamp01(-scene.getBoundingClientRect().top / total) : 0;
+        return clamp01((progress - 0.07) / 0.86) * (count - 1);
+      };
+      const scrollToCard = index => {
+        const top = scene.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({ top: top + (0.07 + 0.86 * (index / (count - 1))) * range(), behavior: 'smooth' });
+      };
+      railItems.forEach((item, i) => item.addEventListener('click', () => scrollToCard(i)));
+
+      const place = pos => {
+        const front = Math.round(pos);
+        cards.forEach((card, i) => {
+          const r = i - pos;
+          let transform, opacity, dim = 0;
+          if (r <= -1) {
+            transform = 'translateY(-125%) rotate(-8deg) scale(1.06)';
+            opacity = 0;
+          } else if (r < 0) {
+            const t = -r;
+            transform = `translateY(${(-t * 125).toFixed(1)}%) rotate(${(-t * 8).toFixed(2)}deg) scale(${(1 + t * 0.06).toFixed(3)})`;
+            opacity = Math.max(0, 1 - t * 1.15);
+          } else {
+            const k = Math.min(r, 4.5);
+            const lean = (i % 2 ? 1 : -1) * Math.min(k, 2) * 0.55;
+            transform = `translateY(${(-k * 34).toFixed(1)}px) scale(${(1 - k * 0.055).toFixed(3)}) rotate(${lean.toFixed(2)}deg)`;
+            opacity = Math.max(0, 1 - Math.max(0, k - 2.4) * 0.45);
+            dim = Math.min(0.55, k * 0.14);
+          }
+          card.style.transform = transform;
+          card.style.opacity = opacity.toFixed(3);
+          card.style.zIndex = String(count - i);
+          card.style.setProperty('--dim', dim.toFixed(3));
+          card.classList.toggle('is-front', i === front);
+        });
+        railItems.forEach((item, i) => {
+          item.classList.toggle('is-active', i === front);
+          item.classList.toggle('is-done', i < front);
+        });
+        counter.textContent = pad2(front + 1);
+        scene.style.setProperty('--fill', (pos / (count - 1)).toFixed(3));
+      };
+
+      // Pointer: the whole stack leans and the foil follows. Without a pointer it shimmers on its own.
+      let pointerAt = -9999;
+      const lean = event => {
+        if (event.pointerType && event.pointerType !== 'mouse') return;
+        const rect = stage.getBoundingClientRect();
+        const x = clamp01((event.clientX - rect.left) / rect.width);
+        const y = clamp01((event.clientY - rect.top) / rect.height);
+        pointerAt = performance.now();
+        stage.style.setProperty('--mx', x.toFixed(3));
+        stage.style.setProperty('--my', y.toFixed(3));
+        stage.style.setProperty('--ry', ((x - 0.5) * 14).toFixed(2) + 'deg');
+        stage.style.setProperty('--rx', ((0.5 - y) * 10).toFixed(2) + 'deg');
+      };
+      if (hasHover) {
+        scene.addEventListener('pointermove', lean);
+        scene.addEventListener('pointerleave', () => { pointerAt = -9999; });
+      }
+
+      let pos = readTarget(), visible = false, frame = 0;
+      const loop = now => {
+        frame = 0;
+        const target = readTarget();
+        pos += (target - pos) * 0.14;
+        if (Math.abs(target - pos) < 0.001) pos = target;
+        place(pos);
+        if (now - pointerAt > 1600) {
+          stage.style.setProperty('--mx', (0.5 + Math.sin(now / 1500) * 0.34).toFixed(3));
+          stage.style.setProperty('--my', (0.42 + Math.cos(now / 1900) * 0.26).toFixed(3));
+          stage.style.setProperty('--ry', (Math.sin(now / 2300) * 3).toFixed(2) + 'deg');
+          stage.style.setProperty('--rx', (Math.cos(now / 2700) * 2).toFixed(2) + 'deg');
+        }
+        if (visible) frame = window.requestAnimationFrame(loop);
+      };
+      place(pos);
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(([entry]) => {
+          visible = entry.isIntersecting;
+          if (visible && !frame) frame = window.requestAnimationFrame(loop);
+        }, { threshold: 0 }).observe(scene);
+      } else {
+        window.addEventListener('scroll', () => { if (!frame) frame = window.requestAnimationFrame(loop); }, { passive: true });
+      }
     }
   }
 

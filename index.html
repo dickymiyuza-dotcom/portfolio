@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101a15">
-  <script>if("scrollRestoration"in history)history.scrollRestoration="manual";try{var d=document.documentElement,q=location.search.indexOf("intro")>-1;if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&!location.hash&&(q||!sessionStorage.getItem("dicky-intro")))d.classList.add("intro-pending")}catch(e){}try{var t=localStorage.getItem("dicky-theme-v2");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+  <script>if("scrollRestoration"in history)history.scrollRestoration="manual";try{var d=document.documentElement,s=location.search;if(s.indexOf("motion")>-1)localStorage.setItem("dicky-motion","on");var on=localStorage.getItem("dicky-motion")==="on";if(on)d.classList.add("motion-on");var rm=matchMedia("(prefers-reduced-motion: reduce)").matches&&!on;if(!rm&&!location.hash&&(s.indexOf("intro")>-1||!sessionStorage.getItem("dicky-intro")))d.classList.add("intro-pending")}catch(e){}try{var t=localStorage.getItem("dicky-theme-v2");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
   <meta name="description" content="Portofolio Dicky Oktamiyuza — Web Developer, Laravel, PHP, MySQL, administrasi dan operasional.">
   <title>Dicky Oktamiyuza — Portfolio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <div class="intro" id="intro" aria-hidden="true">
@@ -295,8 +295,8 @@
       <div class="footer-bottom"><a class="brand footer-brand" href="#home"><span class="brand-mark">D<span>.</span></span><span>Dicky Oktamiyuza</span></a><span>DIRANCANG DENGAN TELITI · © <span id="year">2026</span></span><a href="#home">KEMBALI KE ATAS ↑</a></div>
     </div>
   </footer>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
-  <script src="scene.js?v=1" defer></script>
-  <script src="script.js?v=12"></script>
+  <script src="vendor/three.r128.min.js" defer></script>
+  <script src="scene.js?v=2" defer></script>
+  <script src="script.js?v=14"></script>
 </body>
 </html>

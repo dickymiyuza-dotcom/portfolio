@@ -1,16 +1,40 @@
-/* Cinematic 3D backdrop: one WebGL scene behind the whole site.
-   The camera flies along a curved path while the page scrolls. Needs three.js (r128) loaded first;
-   without WebGL, three.js, or when motion is reduced the site simply works without it. */
 (() => {
   'use strict';
-  const THREE = window.THREE;
-  if (!THREE) return;
+  const boot = () => {
   const root = document.documentElement;
   const matches = query => window.matchMedia(query).matches;
-  if (matches('(prefers-reduced-motion: reduce)')) return;
   const nav = navigator;
-  if ((nav.deviceMemory && nav.deviceMemory <= 2) || (nav.connection && nav.connection.saveData)) return;
-  const compact = matches('(max-width: 860px)') || matches('(pointer: coarse)');
+
+  // Add ?debug to the address to see why the 3D scene runs or not (useful on phones).
+  const debug = /[?&]debug/.test(location.search);
+  const notes = [];
+  let live = '';
+  let panel = null;
+  const paint = () => {
+    if (!debug) return;
+    if (!panel) {
+      panel = document.createElement('pre');
+      panel.className = 'scene-debug';
+      document.body.appendChild(panel);
+    }
+    panel.textContent = notes.join('\n') + (live ? '\n' + live : '');
+  };
+  const note = text => { notes.push(text); paint(); };
+
+  const THREE = window.THREE;
+  const override = root.classList.contains('motion-on');
+  const systemReduced = matches('(prefers-reduced-motion: reduce)');
+  const saver = !!(nav.connection && nav.connection.saveData);
+  note('three.js: ' + (THREE ? 'termuat' + (usedSource ? ' (file utama tidak ditemukan, memakai cadangan: ' + usedSource + ')' : '') : 'TIDAK termuat (cek folder vendor)'));
+  note('kurangi gerakan (sistem): ' + (systemReduced ? 'AKTIF' : 'tidak') + (override ? ' - dinyalakan manual' : ''));
+  note('RAM: ' + (nav.deviceMemory || '?') + ' GB | hemat data: ' + (saver ? 'ya' : 'tidak'));
+  note('layar: ' + window.innerWidth + 'x' + window.innerHeight + ' | piksel: ' + (window.devicePixelRatio || 1));
+  if (!THREE) { note('HASIL: dimatikan (three.js tidak termuat)'); return; }
+  if (systemReduced && !override) { note('HASIL: dimatikan (mode kurangi gerakan aktif)'); return; }
+  if (nav.deviceMemory && nav.deviceMemory < 1) { note('HASIL: dimatikan (RAM sangat kecil)'); return; }
+  // Weak phones get a lighter version instead of no 3D at all.
+  const light = !!((nav.deviceMemory && nav.deviceMemory <= 2) || saver);
+  const compact = matches('(max-width: 860px)') || matches('(pointer: coarse)') || light;
 
   const canvas = document.createElement('canvas');
   canvas.id = 'scene';
@@ -18,7 +42,8 @@
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance' });
-  } catch (error) { return; }
+  } catch (error) { note('HASIL: dimatikan (WebGL gagal dibuat: ' + error.message + ')'); return; }
+  note('WebGL: OK' + (light ? ' | mode ringan' : compact ? ' | mode HP' : ' | mode penuh'));
   renderer.setClearColor(0x000000, 0);
   document.body.prepend(canvas);
   root.classList.add('has-webgl');
@@ -47,7 +72,7 @@
   const tint = new THREE.Color();
 
   // ---- Stardust: soft twinkling points spread along the whole path
-  const particleCount = compact ? 1400 : 3200;
+  const particleCount = light ? 800 : compact ? 1400 : 3200;
   const particleData = (() => {
     const position = new Float32Array(particleCount * 3);
     const size = new Float32Array(particleCount);
@@ -287,7 +312,7 @@
 
   // ---- Animation loop
   let progress = 0, target = 0, last = performance.now(), time = 0, warpStart = 0, raf = 0;
-  let slowFrames = 0, frames = 0, degraded = 0;
+  let slowFrames = 0, frames = 0, degraded = 0, fpsCount = 0, fpsStart = performance.now();
   const cameraPosition = new THREE.Vector3(), lookAt = new THREE.Vector3();
   const frame = now => {
     raf = window.requestAnimationFrame(frame);
@@ -336,6 +361,10 @@
     }
     renderer.render(scene, camera);
 
+    if (debug) {
+      fpsCount++;
+      if (now - fpsStart >= 1000) { live = 'FPS: ' + Math.round((fpsCount * 1000) / (now - fpsStart)) + ' | partikel: ' + particleCount; fpsCount = 0; fpsStart = now; paint(); }
+    }
     // Quality guard: drop resolution (then the crystals) when the device struggles.
     frames++;
     if (dt > 1 / 26) slowFrames++;
@@ -355,4 +384,23 @@
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); stop(); });
   canvas.addEventListener('webglcontextrestored', start);
   start();
+  };
+
+  // three.js normally comes from vendor/three.r128.min.js (see index.html). If that file is missing,
+  // try other places in turn so the 3D scene never disappears silently.
+  const SOURCES = [
+    'three.r128.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+    'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+  ];
+  let usedSource = '';
+  const load = index => {
+    if (window.THREE || index >= SOURCES.length) { boot(); return; }
+    const script = document.createElement('script');
+    script.src = SOURCES[index];
+    script.onload = () => { usedSource = SOURCES[index]; boot(); };
+    script.onerror = () => { script.remove(); load(index + 1); };
+    document.head.appendChild(script);
+  };
+  load(0);
 })();
