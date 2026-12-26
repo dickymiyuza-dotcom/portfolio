@@ -594,7 +594,7 @@
   }
 
   // Reveal content as it enters the viewport.
-  const revealTargets = $$('.section-label, .book-stage, .mbook-stage, .intro-content > *, .timeline-item, .pi-item, .pi-preview, .skill-group, .education-card, .cert-row, .contact-main > *, .contact-description, .contact-links > *');
+  const revealTargets = $$('.section-label, .book-stage, .mbook-stage, .intro-content > *, .timeline-item, .pi-item, .pi-preview, .skill-group, .cert-row, .contact-main > *, .contact-description, .contact-links > *');
   if ('IntersectionObserver' in window && !reduceMotion) {
     revealTargets.forEach((element, index) => {
       element.classList.add('reveal');
@@ -614,7 +614,7 @@
   }
 
   // Active navigation item based on the visible section.
-  const sections = $$('main section[id], footer[id]');
+  const sections = $$('main > .hero, main section[id], footer[id]');
   if ('IntersectionObserver' in window) {
     const sectionObserver = new IntersectionObserver(entries => {
       entries.forEach(entry => {
@@ -891,6 +891,181 @@
         window.addEventListener('scroll', () => { if (!frame) frame = window.requestAnimationFrame(loop); }, { passive: true });
       }
     }
+  }
+
+  // Skills: an orbit of icons (one ring per group) and a "where was this used" line taken from the CV.
+  const skillGroups = $$('.skill-group');
+  if (skillGroups.length) {
+    const orbitBox = $('.skill-orbit');
+    let setRing = () => {};
+
+    skillGroups.forEach((group, k) => {
+      const line = $('.skill-proof', group);
+      const base = line ? (line.dataset.default || '') : '';
+      const reset = () => { if (line) line.textContent = base; };
+      if (line) {
+        $$('.skill[data-proof]', group).forEach(chip => {
+          const show = () => {
+            line.textContent = '';
+            const label = document.createElement('b');
+            label.textContent = 'Dipakai di: ';
+            line.append(label, document.createTextNode(chip.dataset.proof));
+          };
+          chip.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') show(); });
+          chip.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') reset(); });
+          chip.addEventListener('focus', show);
+          chip.addEventListener('blur', reset);
+          chip.addEventListener('click', show);
+        });
+      }
+      group.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') setRing(k); });
+      group.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') setRing(-1); });
+      group.addEventListener('focusin', () => setRing(k));
+      group.addEventListener('focusout', () => setRing(-1));
+    });
+
+    if (orbitBox) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const radii = [0.2, 0.285, 0.37, 0.455];
+      const speeds = [0.5, -0.38, 0.3, -0.24];
+      const rings = skillGroups.map(group => $$('.skill', group));
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'so-rings');
+      const ellipses = rings.map(() => svg.appendChild(document.createElementNS(NS, 'ellipse')));
+      orbitBox.append(svg);
+      const core = document.createElement('div');
+      core.className = 'so-core';
+      core.textContent = '</>';
+      orbitBox.append(core);
+      const nodes = rings.map((chips, k) => chips.map((chip, j) => {
+        const node = document.createElement('div');
+        node.className = 'so-node';
+        node.style.setProperty('--c', chip.style.getPropertyValue('--c'));
+        node.title = chip.textContent.trim();
+        node.innerHTML = $('.ico', chip).innerHTML;
+        node.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') setRing(k); });
+        node.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') setRing(-1); });
+        orbitBox.append(node);
+        return { node, offset: (j / chips.length) * Math.PI * 2 + k * 0.9 };
+      }));
+
+      let width = 0, height = 0, active = -1;
+      const radius = k => width * (radii[k] !== undefined ? radii[k] : 0.2 + k * 0.085);
+      const layout = () => {
+        width = orbitBox.clientWidth;
+        height = orbitBox.clientHeight;
+        ellipses.forEach((ellipse, k) => {
+          ellipse.setAttribute('cx', width / 2);
+          ellipse.setAttribute('cy', height / 2);
+          ellipse.setAttribute('rx', radius(k));
+          ellipse.setAttribute('ry', radius(k) * 0.46);
+        });
+      };
+      setRing = k => {
+        active = k;
+        ellipses.forEach((ellipse, i) => ellipse.classList.toggle('is-on', i === k));
+        nodes.forEach((ring, i) => ring.forEach(({ node }) => node.classList.toggle('is-on', i === k)));
+      };
+
+      const angle = rings.map(() => 0);
+      const slow = rings.map(() => 1);
+      let last = performance.now(), running = false, frame = 0;
+      const draw = now => {
+        frame = 0;
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        nodes.forEach((ring, k) => {
+          const goal = active === -1 ? 1 : (active === k ? 0.12 : 0.6);
+          slow[k] += (goal - slow[k]) * Math.min(1, dt * 4);
+          if (!reduceMotion) angle[k] += (speeds[k] || 0.2) * slow[k] * dt;
+          const rx = radius(k), ry = rx * 0.46;
+          ring.forEach(({ node, offset }) => {
+            const a = angle[k] + offset;
+            const depth = (Math.sin(a) + 1) / 2;
+            const x = width / 2 + Math.cos(a) * rx;
+            const y = height / 2 + Math.sin(a) * ry;
+            node.style.transform = `translate(${(x - 21).toFixed(1)}px, ${(y - 21).toFixed(1)}px) scale(${(0.72 + 0.4 * depth).toFixed(3)})`;
+            node.style.opacity = (0.45 + 0.55 * depth).toFixed(3);
+            node.style.zIndex = String(Math.round(depth * 10));
+          });
+        });
+        if (running && !reduceMotion) frame = window.requestAnimationFrame(draw);
+      };
+      layout();
+      draw(performance.now());
+      if ('ResizeObserver' in window) new ResizeObserver(() => { layout(); window.cancelAnimationFrame(frame); draw(performance.now()); }).observe(orbitBox);
+      if ('IntersectionObserver' in window && !reduceMotion) {
+        new IntersectionObserver(([entry]) => {
+          running = entry.isIntersecting;
+          if (running && !frame) { last = performance.now(); frame = window.requestAnimationFrame(draw); }
+        }).observe(orbitBox);
+      }
+    }
+  }
+
+  // Skill chips: lean towards the cursor.
+  if (!reduceMotion && window.matchMedia('(hover: hover)').matches) {
+    $$('.skill').forEach(chip => {
+      chip.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'mouse') return;
+        const rect = chip.getBoundingClientRect();
+        chip.style.setProperty('--ry', (((event.clientX - rect.left) / rect.width - 0.5) * 18).toFixed(1) + 'deg');
+        chip.style.setProperty('--rx', ((0.5 - (event.clientY - rect.top) / rect.height) * 14).toFixed(1) + 'deg');
+      });
+      chip.addEventListener('pointerleave', () => { chip.style.removeProperty('--rx'); chip.style.removeProperty('--ry'); });
+    });
+  }
+
+  // Education: a 3D road. Scrolling walks the visitor through one gate per stop.
+  const road = $('.road');
+  if (road && !reduceMotion) {
+    const stops = $$('.road-stops li', road);
+    const gates = $$('.gate', road);
+    const buttons = $$('.road-nav button', road);
+    const floor = $('.road-floor', road);
+    const lastStop = stops.length - 1;
+    road.classList.add('is-3d');
+    const range = () => road.offsetHeight - window.innerHeight;
+    let queued = false;
+    const draw = () => {
+      queued = false;
+      const total = range();
+      const progress = total > 0 ? Math.min(1, Math.max(0, -road.getBoundingClientRect().top / total)) : 0;
+      const pos = progress * lastStop;
+      const active = Math.round(pos);
+      gates.forEach((gate, i) => {
+        const d = i - pos;
+        const scale = d >= 0 ? 1 / (1 + d * 1.3) : 1 - d * 1.6;
+        gate.style.transform = `translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+        gate.style.opacity = (d >= 0 ? 1 - d * 0.32 : Math.max(0, 1 + d * 1.8)).toFixed(3);
+        // The gate's foot moves down the road as it gets closer.
+        gate.style.top = `${(44 + 50 * Math.min(1.3, scale)).toFixed(2)}%`;
+        gate.style.zIndex = String(10 - i);
+        gate.classList.toggle('is-near', i === active);
+      });
+      floor.style.setProperty('--run', `${(pos * 240).toFixed(0)}px`);
+      stops.forEach((stop, i) => {
+        stop.classList.toggle('is-on', i === active);
+        const link = $('a', stop);
+        if (link) link.tabIndex = i === active ? 0 : -1;
+      });
+      buttons.forEach((button, i) => button.setAttribute('aria-current', String(i === active)));
+    };
+    const queue = () => { if (!queued) { queued = true; window.requestAnimationFrame(draw); } };
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      const top = road.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({ top: top + (i / lastStop) * range(), behavior: 'smooth' });
+    }));
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    draw();
+  }
+
+  // Contact: the rings "land" when the closing section comes into view.
+  const landing = $('#landing');
+  if (landing && !reduceMotion && 'IntersectionObserver' in window) {
+    landing.classList.add('is-waiting');
+    new IntersectionObserver(([entry]) => landing.classList.toggle('is-waiting', !entry.isIntersecting), { threshold: 0.35 }).observe(landing);
   }
 
   // Footer year.

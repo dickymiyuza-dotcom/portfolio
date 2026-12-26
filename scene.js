@@ -279,13 +279,13 @@
   new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   // ---- Size
-  let viewWidth = 0, viewHeight = 0;
+  let viewWidth = 0, viewHeight = 0, degraded = 0;
   const resize = force => {
     const width = window.innerWidth, height = window.innerHeight;
     if (!force && width === viewWidth && Math.abs(height - viewHeight) < 110) return;
     viewWidth = width;
     viewHeight = height;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 1.75));
+    renderer.setPixelRatio(degraded ? 1 : Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 1.75));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     particleMaterial.uniforms.uScale.value = renderer.getPixelRatio() * height / 900;
@@ -312,7 +312,7 @@
 
   // ---- Animation loop
   let progress = 0, target = 0, last = performance.now(), time = 0, warpStart = 0, raf = 0;
-  let slowFrames = 0, frames = 0, degraded = 0, fpsCount = 0, fpsStart = performance.now();
+  let slowFrames = 0, frames = 0, fpsCount = 0, fpsStart = performance.now();
   const cameraPosition = new THREE.Vector3(), lookAt = new THREE.Vector3();
   const frame = now => {
     raf = window.requestAnimationFrame(frame);
